@@ -28,30 +28,32 @@ const Modal = ({
 
   return (
     <div 
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-black bg-opacity-50 z-50 overflow-y-auto"
       onClick={handleBackdropClick}
     >
-      <div className={`bg-white rounded-lg w-full ${sizeClasses[size]} ${className}`}>
-        {/* Header */}
-        {(title || showCloseButton) && (
-          <div className="flex items-center justify-between p-6 border-b border-gray-200">
-            {title && (
-              <h2 className="text-xl font-semibold text-gray-900">{title}</h2>
-            )}
-            {showCloseButton && (
-              <button
-                onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <FiX className="w-6 h-6" />
-              </button>
-            )}
+      <div className="flex min-h-full items-center justify-center p-4">
+        <div className={`bg-white rounded-lg w-full ${sizeClasses[size]} ${className} my-8 max-h-[calc(100vh-4rem)] flex flex-col`}>
+          {/* Header */}
+          {(title || showCloseButton) && (
+            <div className="flex items-center justify-between p-6 border-b border-gray-200 flex-shrink-0">
+              {title && (
+                <h2 className="text-xl font-semibold text-gray-900">{title}</h2>
+              )}
+              {showCloseButton && (
+                <button
+                  onClick={onClose}
+                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  <FiX className="w-6 h-6" />
+                </button>
+              )}
+            </div>
+          )}
+          
+          {/* Content */}
+          <div className="p-6 overflow-y-auto flex-1">
+            {children}
           </div>
-        )}
-        
-        {/* Content */}
-        <div className="p-6">
-          {children}
         </div>
       </div>
     </div>

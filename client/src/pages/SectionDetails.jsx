@@ -91,6 +91,7 @@ const SectionDetails = () => {
   };
 
   useEffect(() => {
+    console.log('SectionDetails useEffect triggered with sectionId:', sectionId);
     fetchSectionData();
     fetchEntries();
   }, [sectionId]);
@@ -106,14 +107,18 @@ const SectionDetails = () => {
 
   const fetchEntries = async () => {
     try {
+      console.log('Fetching entries for sectionId:', sectionId, 'channelId:', channelId);
       const response = await api.get(`/business/section/${sectionId}/entries`);
+      console.log('Entries response:', response.data);
       setEntries(response.data.entries);
       
       // If we have entries, we can get section info from the first entry
       if (response.data.entries.length > 0) {
         // We'll fetch section separately
         const sectionResponse = await api.get(`/sections/channel/${channelId}`);
+        console.log('Section response:', sectionResponse.data);
         const currentSection = sectionResponse.data.find(s => s._id === sectionId);
+        console.log('Current section found:', currentSection);
         setSection(currentSection);
       } else {
         // Fetch section info separately
@@ -136,8 +141,84 @@ const SectionDetails = () => {
     }));
   };
 
+  // Auto-calculate equity distribution for members
+  const calculateEquityDistribution = () => {
+    if (section?.type !== 'members') return { 
+      suggestedInvestment: 10000, 
+      totalExistingInvestment: 0, 
+      totalMembers: 0,
+      initialEquity: { amount: 0, percentage: 0 },
+      currentEquity: { amount: 0, percentage: 0 },
+      memberBreakdown: []
+    };
+    
+    const totalExistingInvestment = entries.reduce((sum, entry) => sum + (entry.amount || parseFloat(entry.investmentAmount) || 0), 0);
+    const totalMembers = entries.length;
+    const suggestedInvestment = totalMembers > 0 ? Math.round(totalExistingInvestment / totalMembers) : 10000;
+    
+    // Calculate initial vs current equity
+    const initialInvestments = entries.filter(entry => entry.equityType === 'initial_investment');
+    const additionalInvestments = entries.filter(entry => entry.equityType && entry.equityType !== 'initial_investment');
+    
+    const initialEquityAmount = initialInvestments.reduce((sum, entry) => sum + (entry.amount || 0), 0);
+    const additionalEquityAmount = additionalInvestments.reduce((sum, entry) => sum + (entry.amount || 0), 0);
+    const currentEquityAmount = totalExistingInvestment;
+    
+    const initialEquityPercentage = totalExistingInvestment > 0 ? (initialEquityAmount / totalExistingInvestment) * 100 : 0;
+    const currentEquityPercentage = 100; // Total current equity is always 100%
+    
+    // Member breakdown for detailed view
+    const memberBreakdown = entries.map(entry => ({
+      name: entry.memberName || entry.title || 'Unknown Member',
+      initialAmount: entry.equityType === 'initial_investment' ? (entry.amount || 0) : 0,
+      currentAmount: entry.amount || 0,
+      currentPercentage: totalExistingInvestment > 0 ? ((entry.amount || 0) / totalExistingInvestment) * 100 : 0,
+      equityType: entry.equityType || 'initial_investment'
+    }));
+    
+    return {
+      suggestedInvestment,
+      totalExistingInvestment,
+      totalMembers,
+      initialEquity: {
+        amount: initialEquityAmount,
+        percentage: initialEquityPercentage
+      },
+      currentEquity: {
+        amount: currentEquityAmount,
+        percentage: currentEquityPercentage
+      },
+      memberBreakdown
+    };
+  };
+
+  // Calculate equity percentage automatically based on investment amount
+  const calculateEquityPercentage = (investmentAmount) => {
+    if (!investmentAmount || investmentAmount <= 0) return 0;
+    
+    const calculations = calculateEquityDistribution();
+    const totalInvestmentIncludingNew = calculations.totalExistingInvestment + parseFloat(investmentAmount);
+    
+    if (totalInvestmentIncludingNew <= 0) return 0;
+    
+    // Formula: (investment amount * 100) / total investment
+    const equityPercentage = (parseFloat(investmentAmount) * 100) / totalInvestmentIncludingNew;
+    return Math.round(equityPercentage * 100) / 100; // Round to 2 decimal places
+  };
+
   const openCreateModal = () => {
-    setEntryForm(getEntryTemplate(section?.type));
+    const template = getEntryTemplate(section?.type);
+    
+    // Auto-calculate for members section
+    if (section?.type === 'members') {
+      const calculations = calculateEquityDistribution();
+      template.investmentAmount = calculations.suggestedInvestment;
+      template.title = 'Member Investment'; // Set default title for members
+      template.amount = calculations.suggestedInvestment; // Use investment amount as the main amount
+      // Don't pre-set equityPercentage - it will be calculated automatically based on investment amount
+    }
+    
+    setEntryForm(template);
     setEditingEntry(null);
     setShowEntryModal(true);
   };
@@ -165,18 +246,35 @@ const SectionDetails = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!entryForm.title?.trim() || !entryForm.amount) {
-      toast.error('Title and amount are required');
+    // For members & equities, generate title automatically
+    let finalForm = { ...entryForm };
+    if (sectionId === 'members' && !editingEntry) {
+      if (!entryForm.memberName?.trim()) {
+        toast.error('Member name is required');
+        return;
+      }
+      // Auto-generate title from member name
+      finalForm.title = `${entryForm.memberName} - Member Investment`;
+    } else {
+      // For other sections, title is required
+      if (!entryForm.title?.trim() || !entryForm.amount) {
+        toast.error('Title and amount are required');
+        return;
+      }
+    }
+
+    if (!finalForm.amount) {
+      toast.error('Amount is required');
       return;
     }
 
     try {
       if (editingEntry) {
-        await api.put(`/business/entries/${editingEntry._id}`, entryForm);
+        await api.put(`/business/entries/${editingEntry._id}`, finalForm);
         toast.success('Entry updated successfully!');
       } else {
         await api.post('/business/entries', {
-          ...entryForm,
+          ...finalForm,
           sectionId
         });
         toast.success('Entry created successfully!');
@@ -320,7 +418,10 @@ const SectionDetails = () => {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-gray-600">Total Amount</p>
-                  <p className="text-2xl font-bold text-gray-900">
+                  <p className={`text-2xl font-bold ${
+                    section.type === 'expenses' || section.type === 'purchases' 
+                      ? 'text-red-600' : 'text-green-600'
+                  }`}>
                     {formatCurrency(entries.reduce((sum, entry) => sum + entry.amount, 0))}
                   </p>
                 </div>
@@ -328,17 +429,53 @@ const SectionDetails = () => {
               </div>
             </div>
             
-            <div className="card">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">Average Amount</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {formatCurrency(entries.length > 0 ? entries.reduce((sum, entry) => sum + entry.amount, 0) / entries.length : 0)}
-                  </p>
+            {section.type === 'members' ? (
+              // Simple members display to debug
+              <>
+                <div className="card">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm text-gray-600">Initial Equity</p>
+                      <p className="text-xl font-bold text-blue-600">
+                        {formatCurrency(entries.reduce((sum, entry) => sum + (entry.amount || 0), 0))}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        100% of total
+                      </p>
+                    </div>
+                    <FiTrendingUp className="w-8 h-8 text-blue-500" />
+                  </div>
                 </div>
-                <FiTrendingUp className="w-8 h-8 text-purple-500" />
+                
+                <div className="card">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm text-gray-600">Current Equity</p>
+                      <p className="text-xl font-bold text-green-600">
+                        {formatCurrency(entries.reduce((sum, entry) => sum + (entry.amount || 0), 0))}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        100% distributed
+                      </p>
+                    </div>
+                    <FiDollarSign className="w-8 h-8 text-green-500" />
+                  </div>
+                </div>
+              </>
+            ) : (
+              // Standard average amount for other sections
+              <div className="card">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-gray-600">Average Amount</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {formatCurrency(entries.length > 0 ? entries.reduce((sum, entry) => sum + Math.abs(entry.amount), 0) / entries.length : 0)}
+                    </p>
+                  </div>
+                  <FiTrendingUp className="w-8 h-8 text-purple-500" />
+                </div>
               </div>
-            </div>
+            )}
             
             <div className="card">
               <div className="flex items-center justify-between">
@@ -387,7 +524,24 @@ const SectionDetails = () => {
                           <span className={`px-2 py-1 text-xs rounded-full ${getStatusColor(entry.status)}`}>
                             {entry.status}
                           </span>
-                          <span className="text-lg font-bold text-green-600">
+                          {/* Financial Impact Indicator */}
+                          {(section.type === 'expenses' || section.type === 'purchases') && (
+                            <span className="px-2 py-1 text-xs rounded-full bg-red-100 text-red-800 flex items-center space-x-1">
+                              <FiTrendingDown className="w-3 h-3" />
+                              <span>Expense</span>
+                            </span>
+                          )}
+                          {(section.type === 'sales' || section.type === 'profit') && (
+                            <span className="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800 flex items-center space-x-1">
+                              <FiTrendingUp className="w-3 h-3" />
+                              <span>Income</span>
+                            </span>
+                          )}
+                          <span className={`text-lg font-bold ${
+                            section.type === 'expenses' || section.type === 'purchases' 
+                              ? 'text-red-600' : 'text-green-600'
+                          }`}>
+                            {section.type === 'expenses' || section.type === 'purchases' ? '-' : '+'}
                             {formatCurrency(entry.amount)}
                           </span>
                         </div>
@@ -410,8 +564,30 @@ const SectionDetails = () => {
                         
                         {/* Section-specific fields */}
                         {entry.entryType === 'member_equity' && entry.memberName && (
-                          <div className="mt-2 text-sm text-gray-600">
-                            Member: {entry.memberName} {entry.equityPercentage && `(${entry.equityPercentage}%)`}
+                          <div className="mt-2 space-y-1">
+                            <div className="text-sm text-gray-700 font-medium">
+                              👤 Member: {entry.memberName}
+                            </div>
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-gray-600">
+                                📊 Equity: {entry.equityPercentage ? `${entry.equityPercentage}%` : 'Calculating...'}
+                              </span>
+                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                entry.equityType === 'initial_investment' 
+                                  ? 'bg-blue-100 text-blue-700' 
+                                  : 'bg-green-100 text-green-700'
+                              }`}>
+                                {entry.equityType === 'initial_investment' ? '🏗️ Initial' : 
+                                 entry.equityType === 'additional_capital' ? '💰 Additional' :
+                                 entry.equityType === 'sweat_equity' ? '💪 Sweat' :
+                                 entry.equityType === 'reinvestment' ? '🔄 Reinvest' : '📈 Other'}
+                              </span>
+                            </div>
+                            {entry.memberEmail && (
+                              <div className="text-xs text-gray-500">
+                                ✉️ {entry.memberEmail}
+                              </div>
+                            )}
                           </div>
                         )}
                         
@@ -460,47 +636,65 @@ const SectionDetails = () => {
       </div>
 
       {/* Entry Modal */}
-      <Modal isOpen={showEntryModal} onClose={closeModal} size="lg">
-        <div className="p-6">
+      <Modal isOpen={showEntryModal} onClose={closeModal} size="xl">
           <h2 className="text-xl font-semibold mb-6">
             {editingEntry ? 'Edit Entry' : `Add ${section.name} Entry`}
           </h2>
           
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="md:col-span-2">
-                <label htmlFor="title" className="block text-sm font-medium text-gray-700 mb-1">
-                  Title *
-                </label>
-                <input
-                  type="text"
-                  id="title"
-                  name="title"
-                  value={entryForm.title || ''}
-                  onChange={handleEntryFormChange}
-                  className="input-field"
-                  placeholder="Enter entry title"
-                  required
-                />
-              </div>
+              {section.type !== 'members' && (
+                <div className="md:col-span-2">
+                  <label htmlFor="title" className="block text-sm font-medium text-gray-700 mb-1">
+                    Title *
+                  </label>
+                  <input
+                    type="text"
+                    id="title"
+                    name="title"
+                    value={entryForm.title || ''}
+                    onChange={handleEntryFormChange}
+                    className="input-field"
+                    placeholder="Enter entry title"
+                    required
+                  />
+                </div>
+              )}
 
-              <div>
-                <label htmlFor="amount" className="block text-sm font-medium text-gray-700 mb-1">
-                  Amount *
-                </label>
-                <input
-                  type="number"
-                  id="amount"
-                  name="amount"
-                  value={entryForm.amount || ''}
-                  onChange={handleEntryFormChange}
-                  className="input-field"
-                  placeholder="0.00"
-                  min="0"
-                  step="0.01"
-                  required
-                />
-              </div>
+              {section.type !== 'members' && (
+                <div>
+                  <label htmlFor="amount" className="block text-sm font-medium text-gray-700 mb-1">
+                    Amount *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      id="amount"
+                      name="amount"
+                      value={entryForm.amount || ''}
+                      onChange={handleEntryFormChange}
+                      className="input-field"
+                      placeholder="0.00"
+                      min="0"
+                      step="0.01"
+                      required
+                    />
+                  </div>
+                  {/* Financial Impact Notice */}
+                  {(section.type === 'expenses' || section.type === 'purchases') && (
+                    <div className="mt-1 text-xs text-red-600 flex items-center space-x-1">
+                      <FiTrendingDown className="w-3 h-3" />
+                      <span>💰 This will reduce your total balance</span>
+                    </div>
+                  )}
+                  {(section.type === 'sales' || section.type === 'profit') && (
+                    <div className="mt-1 text-xs text-green-600 flex items-center space-x-1">
+                      <FiTrendingUp className="w-3 h-3" />
+                      <span>💰 This will increase your total balance</span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label htmlFor="date" className="block text-sm font-medium text-gray-700 mb-1">
@@ -545,6 +739,77 @@ const SectionDetails = () => {
 
               {section.type === 'members' && (
                 <>
+                  {/* Enhanced equity summary for members */}
+                  {entries.length > 0 && (
+                    <div className="md:col-span-2 mb-4 p-4 bg-gradient-to-r from-blue-50 to-green-50 rounded-lg border border-blue-200">
+                      <h4 className="text-sm font-medium text-blue-900 mb-3">� Equity Distribution Summary</h4>
+                      
+                      {/* Equity Overview */}
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                        <div className="text-center p-2 bg-white rounded-lg">
+                          <div className="text-lg font-bold text-blue-600">
+                            ${(calculateEquityDistribution()?.initialEquity?.amount || 0).toLocaleString()}
+                          </div>
+                          <div className="text-xs text-gray-600">Initial Equity</div>
+                          <div className="text-xs text-blue-500">
+                            {(calculateEquityDistribution()?.initialEquity?.percentage || 0).toFixed(1)}%
+                          </div>
+                        </div>
+                        
+                        <div className="text-center p-2 bg-white rounded-lg">
+                          <div className="text-lg font-bold text-green-600">
+                            ${(calculateEquityDistribution()?.currentEquity?.amount || 0).toLocaleString()}
+                          </div>
+                          <div className="text-xs text-gray-600">Current Total</div>
+                          <div className="text-xs text-green-500">100%</div>
+                        </div>
+                        
+                        <div className="text-center p-2 bg-white rounded-lg">
+                          <div className="text-lg font-bold text-purple-600">
+                            {calculateEquityDistribution()?.totalMembers || 0}
+                          </div>
+                          <div className="text-xs text-gray-600">Total Members</div>
+                        </div>
+                        
+                        <div className="text-center p-2 bg-white rounded-lg">
+                          <div className="text-lg font-bold text-orange-600">
+                            ${(((calculateEquityDistribution()?.totalExistingInvestment || 0) / Math.max((calculateEquityDistribution()?.totalMembers || 1), 1)) || 0).toLocaleString()}
+                          </div>
+                          <div className="text-xs text-gray-600">Avg Investment</div>
+                        </div>
+                      </div>
+                      
+                      {/* Member Breakdown */}
+                      {(calculateEquityDistribution()?.memberBreakdown?.length || 0) > 0 && (
+                        <div className="mt-4">
+                          <h5 className="text-xs font-medium text-gray-700 mb-2">👥 Member Breakdown:</h5>
+                          <div className="space-y-1 max-h-32 overflow-y-auto">
+                            {(calculateEquityDistribution()?.memberBreakdown || []).map((member, index) => (
+                              <div key={index} className="flex justify-between items-center text-xs bg-white p-2 rounded">
+                                <span className="font-medium text-gray-700">{member.name}</span>
+                                <div className="flex space-x-3 text-right">
+                                  <span className="text-blue-600">
+                                    ${member.currentAmount.toLocaleString()}
+                                  </span>
+                                  <span className="text-green-600 font-medium min-w-[40px]">
+                                    {member.currentPercentage.toFixed(1)}%
+                                  </span>
+                                  <span className="text-gray-500 text-xs min-w-[60px]">
+                                    {member.equityType === 'initial_investment' ? 'Initial' : 'Additional'}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      
+                      <div className="mt-3 text-xs text-blue-600 bg-blue-100 p-2 rounded">
+                        💡 Equity percentage calculated as: (Investment Amount × 100) ÷ Total Investment
+                      </div>
+                    </div>
+                  )}
+                  
                   <div>
                     <label htmlFor="memberName" className="block text-sm font-medium text-gray-700 mb-1">
                       Member Name *
@@ -604,38 +869,49 @@ const SectionDetails = () => {
                   </div>
                   <div>
                     <label htmlFor="investmentAmount" className="block text-sm font-medium text-gray-700 mb-1">
-                      Investment Amount *
+                      Investment Amount * 
+                      <span className="text-xs text-gray-500 ml-1">
+                        (Suggested: ${(calculateEquityDistribution()?.suggestedInvestment || 0).toLocaleString()})
+                      </span>
                     </label>
-                    <input
-                      type="number"
-                      id="investmentAmount"
-                      name="investmentAmount"
-                      value={entryForm.investmentAmount || ''}
-                      onChange={handleEntryFormChange}
-                      className="input-field"
-                      placeholder="0.00"
-                      min="0"
-                      step="0.01"
-                      required
-                    />
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">$</span>
+                      <input
+                        type="number"
+                        id="investmentAmount"
+                        name="investmentAmount"
+                        value={entryForm.investmentAmount || ''}
+                        onChange={(e) => {
+                          handleEntryFormChange(e);
+                          // Auto-sync amount field and calculate equity percentage
+                          const investmentAmount = e.target.value;
+                          const calculatedEquity = calculateEquityPercentage(investmentAmount);
+                          setEntryForm(prev => ({ 
+                            ...prev, 
+                            amount: investmentAmount,
+                            equityPercentage: calculatedEquity
+                          }));
+                        }}
+                        className="input-field pl-8"
+                        placeholder="0.00"
+                        min="0"
+                        step="0.01"
+                        required
+                      />
+                    </div>
                   </div>
                   <div>
-                    <label htmlFor="equityPercentage" className="block text-sm font-medium text-gray-700 mb-1">
-                      Equity Percentage *
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Equity Percentage (Auto-calculated)
                     </label>
-                    <input
-                      type="number"
-                      id="equityPercentage"
-                      name="equityPercentage"
-                      value={entryForm.equityPercentage || ''}
-                      onChange={handleEntryFormChange}
-                      className="input-field"
-                      placeholder="0"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      required
-                    />
+                    <div className="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                      <div className="text-lg font-semibold text-gray-800">
+                        {entryForm.investmentAmount ? calculateEquityPercentage(entryForm.investmentAmount).toFixed(2) : '0.00'}%
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        Calculated as: (${entryForm.investmentAmount || '0'} × 100) ÷ ${((calculateEquityDistribution()?.totalExistingInvestment || 0) + parseFloat(entryForm.investmentAmount || 0)).toLocaleString()}
+                      </div>
+                    </div>
                   </div>
                   <div>
                     <label htmlFor="equityType" className="block text-sm font-medium text-gray-700 mb-1">
@@ -928,7 +1204,6 @@ const SectionDetails = () => {
               </button>
             </div>
           </form>
-        </div>
       </Modal>
     </div>
   );

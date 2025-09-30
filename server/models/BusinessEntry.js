@@ -33,7 +33,13 @@ const businessEntrySchema = new mongoose.Schema({
   amount: {
     type: Number,
     required: [true, 'Amount is required'],
-    min: [0, 'Amount cannot be negative']
+    min: [0, 'Amount cannot be negative'],
+    validate: {
+      validator: function(value) {
+        return value > 0;
+      },
+      message: 'Amount must be greater than 0'
+    }
   },
   date: {
     type: Date,

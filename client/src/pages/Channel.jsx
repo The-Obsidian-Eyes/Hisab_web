@@ -5,13 +5,18 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import Modal from '../components/Modal';
 import api from '../utils/api';
 import toast from 'react-hot-toast';
-import { FiPlus, FiEdit3, FiTrash2, FiUsers, FiGrid, FiFolder } from 'react-icons/fi';
+import { 
+  FiPlus, FiEdit3, FiTrash2, FiUsers, FiGrid, FiFolder,
+  FiFileText, FiDollarSign, FiTrendingUp, FiCalendar, FiArrowLeft, FiClock
+} from 'react-icons/fi';
 
 const Channel = () => {
   const { channelId } = useParams();
   const navigate = useNavigate();
   const [channel, setChannel] = useState(null);
   const [sections, setSections] = useState([]);
+  const [statistics, setStatistics] = useState(null);
+  const [financialSummary, setFinancialSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingSection, setEditingSection] = useState(null);
@@ -37,6 +42,8 @@ const Channel = () => {
   useEffect(() => {
     fetchChannelData();
     fetchSections();
+    fetchStatistics();
+    fetchFinancialSummary();
   }, [channelId]);
 
   const fetchChannelData = async () => {
@@ -56,6 +63,44 @@ const Channel = () => {
       toast.error('Failed to fetch sections');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchStatistics = async () => {
+    try {
+      const response = await api.get(`/channels/${channelId}/statistics`);
+      setStatistics(response.data);
+    } catch (error) {
+      console.error('Failed to fetch channel statistics:', error);
+      // Don't show error toast for statistics as it's not critical
+    }
+  };
+
+  const fetchFinancialSummary = async () => {
+    try {
+      const [dashboardResponse, membersResponse] = await Promise.all([
+        api.get(`/financial/dashboard/${channelId}`),
+        api.get(`/financial/members/${channelId}`)
+      ]);
+      
+      const dashboardData = dashboardResponse.data.data;
+      const membersData = membersResponse.data;
+      
+      setFinancialSummary({
+        totalMembers: membersData.length,
+        initialAmount: dashboardData.initialCapital || 0,
+        netAmount: dashboardData.currentBalance || 0,
+        totalTransactions: dashboardData.totalTransactions || 0
+      });
+    } catch (error) {
+      console.error('Failed to fetch financial summary:', error);
+      // Set default values if API fails
+      setFinancialSummary({
+        totalMembers: channel?.members?.length || 0,
+        initialAmount: 0,
+        netAmount: 0,
+        totalTransactions: 0
+      });
     }
   };
 
@@ -164,6 +209,13 @@ const Channel = () => {
     });
   };
 
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD'
+    }).format(amount || 0);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -182,6 +234,17 @@ const Channel = () => {
       
       <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
+          {/* Back Button */}
+          <div className="mb-4">
+            <button
+              onClick={() => navigate('/dashboard')}
+              className="inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors duration-200"
+            >
+              <FiArrowLeft className="w-4 h-4 mr-2" />
+              Back to Dashboard
+            </button>
+          </div>
+
           {/* Channel Header */}
           <div className="card mb-8">
             <div className="flex justify-between items-start">
@@ -226,12 +289,83 @@ const Channel = () => {
             </button>
             
             <button
+              onClick={() => navigate(`/channel/${channelId}/financial`)}
+              className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
+            >
+              <FiDollarSign className="w-4 h-4" />
+              <span>Financial System</span>
+            </button>
+            
+            <button
               onClick={() => navigate(`/channel/${channelId}/analytics`)}
               className="btn-secondary flex items-center space-x-2"
             >
               <FiGrid className="w-4 h-4" />
               <span>Business Analytics</span>
             </button>
+          </div>
+
+          {/* Channel Overview - Financial Summary */}
+          <div className="mb-8">
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">Channel Overview</h2>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              {/* Total Members */}
+              <div className="card">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-gray-600">Total Members</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {financialSummary?.totalMembers || channel?.members?.length || 0}
+                    </p>
+                  </div>
+                  <FiUsers className="w-8 h-8 text-blue-500" />
+                </div>
+              </div>
+              
+              {/* Initial Amount */}
+              <div className="card">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-gray-600">Initial Amount</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {formatCurrency(financialSummary?.initialAmount || 0)}
+                    </p>
+                  </div>
+                  <FiDollarSign className="w-8 h-8 text-green-500" />
+                </div>
+              </div>
+              
+              {/* Net Amount */}
+              <div className="card">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-gray-600">Net Amount</p>
+                    <p className={`text-2xl font-bold ${
+                      (financialSummary?.netAmount || 0) >= 0 ? 'text-green-600' : 'text-red-600'
+                    }`}>
+                      {formatCurrency(financialSummary?.netAmount || 0)}
+                    </p>
+                  </div>
+                  <FiTrendingUp className={`w-8 h-8 ${
+                    (financialSummary?.netAmount || 0) >= 0 ? 'text-green-500' : 'text-red-500'
+                  }`} />
+                </div>
+              </div>
+              
+              {/* History Button */}
+              <div className="card hover:shadow-lg transition-shadow cursor-pointer" onClick={() => navigate(`/channel/${channelId}/financial/transactions`)}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-gray-600">History</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {financialSummary?.totalTransactions || 0}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-1">Click to view all</p>
+                  </div>
+                  <FiClock className="w-8 h-8 text-purple-500" />
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Sections Grid */}

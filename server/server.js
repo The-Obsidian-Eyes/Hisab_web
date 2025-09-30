@@ -28,6 +28,12 @@ app.use('/api/channels', require('./routes/channels'));
 app.use('/api/sections', require('./routes/sections'));
 app.use('/api/business', require('./routes/business'));
 app.use('/api/files', require('./routes/files'));
+app.use('/api/members', require('./routes/members'));
+app.use('/api/assets', require('./routes/assets'));
+app.use('/api/transactions', require('./routes/transactions'));
+app.use('/api/seasons', require('./routes/seasons'));
+// Enhanced Financial System Routes
+app.use('/api/financial', require('./routes/financial'));
 
 // Health check route
 app.get('/api/health', (req, res) => {

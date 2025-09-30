@@ -6,8 +6,14 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Channel from './pages/Channel';
-import SectionDetails from './pages/SectionDetails';
+import SectionDetails from './pages/SectionDetailsFixed';
 import BusinessDashboard from './pages/BusinessDashboard';
+
+// Financial System Components
+import FinancialDashboard from './pages/financial/FinancialDashboard';
+import MemberManagement from './pages/financial/MemberManagement';
+import TransactionManagement from './pages/financial/TransactionManagement';
+import Reports from './pages/financial/Reports';
 
 function App() {
   return (
@@ -38,6 +44,28 @@ function App() {
             <Route path="/channel/:channelId/analytics" element={
               <ProtectedRoute>
                 <BusinessDashboard />
+              </ProtectedRoute>
+            } />
+            
+            {/* Financial System Routes */}
+            <Route path="/channel/:channelId/financial" element={
+              <ProtectedRoute>
+                <FinancialDashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/channel/:channelId/financial/members" element={
+              <ProtectedRoute>
+                <MemberManagement />
+              </ProtectedRoute>
+            } />
+            <Route path="/channel/:channelId/financial/transactions" element={
+              <ProtectedRoute>
+                <TransactionManagement />
+              </ProtectedRoute>
+            } />
+            <Route path="/channel/:channelId/financial/reports" element={
+              <ProtectedRoute>
+                <Reports />
               </ProtectedRoute>
             } />
             

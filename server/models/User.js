@@ -10,11 +10,56 @@ const userSchema = new mongoose.Schema({
     minlength: [3, 'Username must be at least 3 characters long'],
     maxlength: [30, 'Username cannot exceed 30 characters']
   },
+  email: {
+    type: String,
+    unique: true,
+    trim: true,
+    lowercase: true,
+    match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please enter a valid email']
+  },
   password: {
     type: String,
     required: [true, 'Password is required'],
     minlength: [6, 'Password must be at least 6 characters long']
   },
+  profile: {
+    firstName: {
+      type: String,
+      trim: true,
+      maxlength: [50, 'First name cannot exceed 50 characters']
+    },
+    lastName: {
+      type: String,
+      trim: true,
+      maxlength: [50, 'Last name cannot exceed 50 characters']
+    },
+    phone: {
+      type: String,
+      trim: true,
+      match: [/^[+]?[1-9]?\d{9,15}$/, 'Please enter a valid phone number']
+    },
+    address: {
+      street: String,
+      city: String,
+      state: String,
+      zipCode: String,
+      country: String
+    },
+    dateOfBirth: Date,
+    profilePicture: String
+  },
+  role: {
+    type: String,
+    enum: ['admin', 'member', 'guest'],
+    default: 'member'
+  },
+  isActive: {
+    type: Boolean,
+    default: true
+  },
+  lastLogin: Date,
+  passwordResetToken: String,
+  passwordResetExpires: Date,
   channels: [{
     channelId: {
       type: mongoose.Schema.Types.ObjectId,

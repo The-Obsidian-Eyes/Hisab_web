@@ -5,6 +5,7 @@ const Section = require('../models/Section');
 const Channel = require('../models/Channel');
 const auth = require('../middleware/auth');
 const { checkChannelAccess } = require('../middleware/channelAccess');
+const { validateBusinessEntry } = require('../middleware/businessValidation');
 
 const router = express.Router();
 
@@ -21,8 +22,8 @@ router.get('/:channelId/summary', auth, checkChannelAccess, async (req, res) => 
     // Get monthly trends
     const trends = await BusinessEntry.getMonthlyTrends(channelId);
     
-    // Calculate key metrics
-    const totalRevenue = summary.sale?.total || 0;
+    // Calculate key metrics with proper business logic
+    const totalRevenue = (summary.sale?.total || 0) + (summary.profit?.total || 0);
     const totalExpenses = (summary.expense?.total || 0) + (summary.purchase?.total || 0);
     const totalEquity = summary.member_equity?.total || 0;
     const totalAssets = summary.asset?.total || 0;
@@ -110,7 +111,7 @@ router.get('/section/:sectionId/entries', auth, async (req, res) => {
 
 // @route   POST /api/business/entries
 // @desc    Create a new business entry
-// @access  Private (Channel Members)
+// @access  Private (Channel Members)  
 router.post('/entries', auth, async (req, res) => {
   try {
     const { sectionId, ...entryData } = req.body;
@@ -153,9 +154,38 @@ router.post('/entries', auth, async (req, res) => {
         break;
     }
     
+    // Auto-calculate equity percentage for member entries
+    let finalEntryData = { ...entryData };
+    if (entryType === 'member_equity' && entryData.investmentAmount) {
+      // Get total existing investment for this channel
+      const existingEntries = await BusinessEntry.find({
+        channel: section.channel._id,
+        entryType: 'member_equity',
+        isActive: true
+      });
+      
+      const totalExistingInvestment = existingEntries.reduce((sum, entry) => sum + (entry.investmentAmount || 0), 0);
+      const newTotalInvestment = totalExistingInvestment + parseFloat(entryData.investmentAmount);
+      
+      // Calculate equity percentage: (investment amount * 100) / total investment
+      const calculatedEquityPercentage = newTotalInvestment > 0 ? 
+        Math.round((parseFloat(entryData.investmentAmount) * 100 / newTotalInvestment) * 100) / 100 : 0;
+      
+      finalEntryData.equityPercentage = calculatedEquityPercentage;
+      
+      // Update equity percentages for all existing member entries
+      for (const existingEntry of existingEntries) {
+        if (existingEntry.investmentAmount && newTotalInvestment > 0) {
+          const newEquityPercentage = Math.round((existingEntry.investmentAmount * 100 / newTotalInvestment) * 100) / 100;
+          existingEntry.equityPercentage = newEquityPercentage;
+          await existingEntry.save();
+        }
+      }
+    }
+    
     // Create business entry
     const businessEntry = new BusinessEntry({
-      ...entryData,
+      ...finalEntryData,
       section: sectionId,
       channel: section.channel._id,
       createdBy: req.user._id,

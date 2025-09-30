@@ -338,4 +338,60 @@ router.delete('/:channelId', auth, checkChannelAccess, checkAdminAccess, async (
   }
 });
 
+// @route   GET /api/channels/:channelId/statistics
+// @desc    Get channel-wide statistics (all entries across all sections)
+// @access  Private (Channel members only)
+router.get('/:channelId/statistics', auth, checkChannelAccess, async (req, res) => {
+  try {
+    const channelId = req.params.channelId;
+    const BusinessEntry = require('../models/BusinessEntry');
+    
+    // Get all entries for this channel across all sections
+    const allEntries = await BusinessEntry.find({
+      channel: channelId,
+      isActive: true
+    }).select('amount date createdAt entryType');
+    
+    // Calculate statistics with proper financial logic
+    const totalEntries = allEntries.length;
+    
+    // Calculate net total: Income types (+) vs Expense types (-)
+    const totalAmount = allEntries.reduce((sum, entry) => {
+      const amount = entry.amount || 0;
+      // Income entries: sales, member_equity, profit, asset sales
+      if (['sale', 'member_equity', 'profit'].includes(entry.entryType)) {
+        return sum + amount;
+      }
+      // Expense entries: expenses, purchases
+      else if (['expense', 'purchase'].includes(entry.entryType)) {
+        return sum - amount;
+      }
+      // Assets are neutral (investment, not income/expense)
+      return sum;
+    }, 0);
+    
+    // Calculate average of absolute amounts (for meaningful average)
+    const averageAmount = totalEntries > 0 ? 
+      allEntries.reduce((sum, entry) => sum + Math.abs(entry.amount || 0), 0) / totalEntries : 0;
+    
+    // Calculate this month's entries
+    const now = new Date();
+    const thisMonthEntries = allEntries.filter(entry => {
+      const entryDate = new Date(entry.date || entry.createdAt);
+      return entryDate.getMonth() === now.getMonth() && 
+             entryDate.getFullYear() === now.getFullYear();
+    }).length;
+    
+    res.json({
+      totalEntries,
+      totalAmount,
+      averageAmount,
+      thisMonth: thisMonthEntries
+    });
+  } catch (error) {
+    console.error('Get channel statistics error:', error);
+    res.status(500).json({ error: 'Server error fetching channel statistics' });
+  }
+});
+
 module.exports = router;
