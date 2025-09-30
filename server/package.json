@@ -1,0 +1,35 @@
+{
+  "name": "hisab-server",
+  "version": "1.0.0",
+  "description": "Backend server for Hisab expense tracker",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "clear-data": "node scripts/seedData.js",
+    "create-sections": "node scripts/createSampleSections.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "mongoose": "^7.0.3",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.0.3",
+    "multer": "^1.4.2",
+    "gridfs-stream": "^1.1.1",
+    "validator": "^13.9.0"
+  },
+  "devDependencies": {
+    "nodemon": "^2.0.22"
+  },
+  "keywords": [
+    "express",
+    "mongodb",
+    "mongoose",
+    "jwt",
+    "gridfs"
+  ],
+  "author": "",
+  "license": "ISC"
+}

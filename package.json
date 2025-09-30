@@ -1,0 +1,28 @@
+{
+  "name": "hisab-expense-tracker",
+  "version": "1.0.0",
+  "description": "Full-stack expense and equity tracking application",
+  "scripts": {
+    "dev": "concurrently \"npm run server:dev\" \"npm run client:dev\"",
+    "server:dev": "cd server && npm run dev",
+    "client:dev": "cd client && npm run dev",
+    "install:all": "npm install && cd client && npm install && cd ../server && npm install",
+    "build": "cd client && npm run build",
+    "start": "cd server && npm start",
+    "setup": "node scripts/setup.js",
+    "clear-data": "cd server && npm run clear-data",
+    "test": "echo \"No tests specified yet\""
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "keywords": [
+    "expense-tracker",
+    "equity-tracking",
+    "react",
+    "express",
+    "mongodb"
+  ],
+  "author": "",
+  "license": "ISC"
+}
