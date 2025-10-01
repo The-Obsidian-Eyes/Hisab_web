@@ -1,19 +1,18 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { AuthProvider } from './context/AuthContext';
-import ProtectedRoute from './components/ProtectedRoute';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
-import Channel from './pages/Channel';
-import SectionDetails from './pages/SectionDetailsFixed';
-import BusinessDashboard from './pages/BusinessDashboard';
+import { AuthProvider } from './shared/hooks/AuthContext';
+import { ProtectedRoute } from './shared/ui';
+import { Login, Register } from './features/auth';
+import { Dashboard, Channel, BusinessDashboard } from './features/dashboard';
+import SectionDetails from './features/dashboard/SectionDetails';
 
 // Financial System Components
-import FinancialDashboard from './pages/financial/FinancialDashboard';
-import MemberManagement from './pages/financial/MemberManagement';
-import TransactionManagement from './pages/financial/TransactionManagement';
-import Reports from './pages/financial/Reports';
+import { 
+  FinancialDashboard, 
+  MemberManagement, 
+  TransactionManagement, 
+  Reports 
+} from './features/financial';
 
 function App() {
   return (
